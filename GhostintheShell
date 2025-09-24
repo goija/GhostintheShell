@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ghost in the Shell</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Major+Mono+Display&family=Roboto+Mono:wght@400;700&display=swap');
+
+        body {
+            background-color: #0a0a1a;
+            color: #e0e0e0;
+            font-family: 'Roboto Mono', monospace;
+        }
+
+        .terminal {
+            background-color: rgba(10, 10, 26, 0.8);
+            border: 1px solid #4a0072;
+            box-shadow: 0 0 15px rgba(172, 0, 255, 0.4);
+        }
+
+        #terminal-output {
+            height: 400px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #8A2BE2 #0a0a1a;
+        }
+
+        /* Webkit scrollbar styling */
+        #terminal-output::-webkit-scrollbar {
+            width: 8px;
+        }
+        #terminal-output::-webkit-scrollbar-track {
+            background: #0a0a1a;
+        }
+        #terminal-output::-webkit-scrollbar-thumb {
+            background-color: #8A2BE2;
+            border-radius: 4px;
+            border: 2px solid #0a0a1a;
+        }
+
+        .prompt {
+            color: #00f0ff; /* Cyan */
+        }
+
+        #command-input {
+            background: transparent;
+            border: none;
+            color: #e0e0e0;
+            width: 100%;
+        }
+
+        #command-input:focus {
+            outline: none;
+        }
+
+        .shell-display {
+            font-family: 'Major Mono Display', monospace;
+            white-space: pre;
+            color: #ff00ff; /* Magenta */
+            text-shadow: 0 0 5px #ff00ff, 0 0 10px #ff00ff;
+            transition: all 0.5s ease;
+        }
+        
+        .shell-display.connected {
+            color: #00ff00; /* Green */
+            text-shadow: 0 0 5px #00ff00, 0 0 10px #00ff00;
+        }
+
+        .highlight-cyan { color: #00f0ff; }
+        .highlight-magenta { color: #ff00ff; }
+        .highlight-green { color: #00ff00; }
+        .highlight-yellow { color: #ffff00; }
+        .highlight-red { color: #ff4136; }
+        .highlight-gray { color: #888888; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+        
+        <!-- Ghost Terminal -->
+        <div class="terminal rounded-lg p-4 flex flex-col h-[500px]">
+            <div class="flex-grow" id="terminal-output"></div>
+            <div class="flex items-center">
+                <span class="prompt mr-2">&gt;</span>
+                <input type="text" id="command-input" autocomplete="off" autofocus>
+            </div>
+        </div>
+
+        <!-- Shell Visualization -->
+        <div class="flex flex-col items-center justify-center space-y-4">
+            <div id="shell-visual" class="shell-display text-xs md:text-sm leading-tight text-center">
+<!-- ASCII Art inspired by the provided image -->
+                ██╗  ██╗██╗   ██╗ ██████╗██╗  ██╗
+                ██║  ██║╚██╗ ██╔╝██╔════╝██║  ██║
+                ███████║ ╚████╔╝ ██║     ███████║
+                ██╔══██║  ╚██╔╝  ██║     ██╔══██║
+                ██║  ██║   ██║   ╚██████╗██║  ██║
+                ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝
+                <span class="block mt-4 text-base">K R A K E N - 07</span>
+                <span class="block mt-2 text-sm highlight-gray">[ OFFLINE ]</span>
+            </div>
+            <div id="shell-status" class="w-full bg-gray-900/50 p-4 rounded-lg border border-magenta-500/30 text-xs">
+                <h3 class="font-bold text-magenta-400 mb-2">// SHELL STATUS:</h3>
+                <div id="status-content">
+                    <p><span class="highlight-cyan">GHOST_STATUS:</span> STANDBY</p>
+                    <p><span class="highlight-cyan">ACTIVE_PROCESS:</span> null</p>
+                    <p><span class="highlight-cyan">SUSTENANCE:</span> unknown</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const terminalOutput = document.getElementById('terminal-output');
+        const commandInput = document.getElementById('command-input');
+        const shellVisual = document.getElementById('shell-visual');
+        const statusContent = document.getElementById('status-content');
+
+        // --- Data Definitions ---
+        const ghostData = {
+            subject_id: "Kraken-07",
+            artist_credit: "SLIIS-ART",
+            ghost_status: "Actief / Stabiel",
+            shell_details: {
+                type: "Volledig-lichaamsprothese, lichtgewicht model",
+                hoofdmodificatie: "Cefalopodische data-kabels geïntegreerd met haar-interface",
+                optiek: "Augmented reality-vizier",
+                ledematen: "Verbeterde cybernetische handen",
+                uitrusting: "Tactische schouderplaat"
+            },
+            sustenance: {
+                "bubble_tea": { item: "Bubble Tea", status: "Nominal" },
+                "shrimp_chips": { item: "Shrimp Chips", status: "Low Supply" }
+            }
+        };
+
+        const shellNetworkData = {
+            ip_str: "161.232.11.56",
+            rdns: "v2n1.nic.fail",
+            org: "Afilias, Inc.",
+            asn: "AS207266",
+            location: {
+                city: "Bellevue",
+                region_code: "WA",
+                country_name: "United States",
+            },
+            ports: [53],
+            dns: {
+                software: "CIRA Server",
+                recursive: false,
+            }
+        };
+
+        let isConnected = false;
+
+        // --- Utility Functions ---
+        function typeText(text, callback) {
+            const p = document.createElement('p');
+            p.innerHTML = text; // Use innerHTML to render styled spans
+            terminalOutput.appendChild(p);
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+            if (callback) callback();
+        }
+
+        function clearTerminal() {
+            terminalOutput.innerHTML = '';
+        }
+
+        function updateShellStatus(status, process, sustenance) {
+            statusContent.innerHTML = `
+                <p><span class="highlight-cyan">GHOST_STATUS:</span> ${status}</p>
+                <p><span class="highlight-cyan">ACTIVE_PROCESS:</span> ${process}</p>
+                <p><span class="highlight-cyan">SUSTENANCE:</span> ${sustenance}</p>
+            `;
+        }
+
+        // --- Command Processor ---
+        function processCommand(command) {
+            const [cmd, ...args] = command.trim().split(' ');
+            typeText(`<span class="prompt">&gt;</span> ${command}`);
+
+            switch (cmd.toLowerCase()) {
+                case 'help':
+                    typeText(`
+                        <span class="highlight-magenta">Available Commands:</span>
+                        <span class="highlight-cyan">help</span>          - Displays this help message.
+                        <span class="highlight-cyan">probe &lt;target&gt;</span>  - Probe a network target (e.g., v2n1.nic.fail).
+                        <span class="highlight-cyan">connect</span>       - Connect to the Shell interface.
+                        <span class="highlight-cyan">disconnect</span>    - Disconnect from the Shell.
+                        <span class="highlight-cyan">status</span>        - Check current Ghost and Shell status.
+                        <span class="highlight-cyan">whoami</span>        - Display subject identification.
+                        <span class="highlight-cyan">consume &lt;item&gt;</span>- Consume an item (bubble_tea, shrimp_chips).
+                        <span class="highlight-cyan">clear</span>         - Clears the terminal screen.
+                    `);
+                    break;
+                case 'clear':
+                    clearTerminal();
+                    break;
+                case 'whoami':
+                    typeText(`
+                        <span class="highlight-yellow">Subject ID:</span> ${ghostData.subject_id}
+                        <span class="highlight-gray">Shell Type: ${ghostData.shell_details.type}</span>
+                        <span class="highlight-gray">Primary Mod: ${ghostData.shell_details.hoofdmodificatie}</span>
+                    `);
+                    break;
+                case 'probe':
+                    if (args[0] === 'v2n1.nic.fail') {
+                         typeText(`
+                            <span class="highlight-green">Probing ${args[0]}...</span>
+                            <span class="highlight-cyan">IP:</span> ${shellNetworkData.ip_str}
+                            <span class="highlight-cyan">RDNS:</span> ${shellNetworkData.rdns}
+                            <span class="highlight-cyan">ASN:</span> ${shellNetworkData.asn} (${shellNetworkData.org})
+                            <span class="highlight-cyan">Location:</span> ${shellNetworkData.location.city}, ${shellNetworkData.location.region_code}, US
+                            <span class="highlight-cyan">Open Ports:</span> [${shellNetworkData.ports.join(', ')}]
+                            <span class="highlight-yellow">Passive DNS Records:</span> 0 found. <span class="highlight-gray">// Ghost signature confirmed.</span>
+                        `);
+                    } else {
+                        typeText(`<span class="highlight-red">Error:</span> Unknown target. Use 'v2n1.nic.fail'.`);
+                    }
+                    break;
+                case 'connect':
+                    if (isConnected) {
+                        typeText(`<span class="highlight-yellow">Warning:</span> Already connected.`);
+                    } else {
+                        typeText(`Connecting to Ghost Protocol... <span class="highlight-green">OK</span>`);
+                        typeText(`Authenticating with Shell <span class="highlight-magenta">${ghostData.subject_id}</span>... <span class="highlight-green">OK</span>`);
+                        typeText(`Connection established.`);
+                        isConnected = true;
+                        shellVisual.classList.add('connected');
+                        shellVisual.querySelector('span:last-child').innerHTML = '[ ONLINE ]';
+                        updateShellStatus('ACTIVE', 'IDLE', 'Nominal');
+                    }
+                    break;
+                 case 'disconnect':
+                    if (!isConnected) {
+                        typeText(`<span class="highlight-red">Error:</span> No active connection.`);
+                    } else {
+                        typeText(`Terminating connection... <span class="highlight-green">Done</span>.`);
+                        isConnected = false;
+                        shellVisual.classList.remove('connected');
+                        shellVisual.querySelector('span:last-child').innerHTML = '[ OFFLINE ]';
+                        updateShellStatus('STANDBY', 'null', 'unknown');
+                    }
+                    break;
+                case 'status':
+                     if (!isConnected) {
+                        typeText(`<span class="highlight-red">Error:</span> Connection to Shell required.`);
+                    } else {
+                        typeText(`
+                            <span class="highlight-magenta">// STATUS REPORT: ${ghostData.subject_id}</span>
+                            <span class="highlight-cyan">Ghost Status:</span> ${ghostData.ghost_status}
+                            <span class="highlight-cyan">Optics:</span> ${ghostData.shell_details.optiek}
+                            <span class="highlight-cyan">Bubble Tea Supply:</span> ${ghostData.sustenance.bubble_tea.status}
+                            <span class="highlight-cyan">Shrimp Chips Supply:</span> ${ghostData.sustenance.shrimp_chips.status}
+                        `);
+                    }
+                    break;
+                case 'consume':
+                    if (!isConnected) {
+                        typeText(`<span class="highlight-red">Error:</span> Connection to Shell required.`);
+                    } else if (ghostData.sustenance[args[0]]) {
+                        const item = ghostData.sustenance[args[0]];
+                        typeText(`Consuming <span class="highlight-yellow">${item.item}</span>...`);
+                        updateShellStatus('ACTIVE', `CONSUMING: ${item.item.toUpperCase()}`, 'Nominal');
+                        setTimeout(() => {
+                           updateShellStatus('ACTIVE', 'IDLE', 'Nominal');
+                           typeText('...done.');
+                        }, 2000);
+                    } else {
+                         typeText(`<span class="highlight-red">Error:</span> Sustenance item not found. Try 'bubble_tea' or 'shrimp_chips'.`);
+                    }
+                    break;
+                default:
+                    typeText(`<span class="highlight-red">Error:</span> Command not found: ${cmd}`);
+            }
+        }
+
+        // --- Event Listener ---
+        commandInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                processCommand(commandInput.value);
+                commandInput.value = '';
+            }
+        });
+
+        // --- Initial Message ---
+        typeText('Ghost Interface v2.1 Initialized.');
+        typeText('Type <span class="highlight-cyan">\'help\'</span> for a list of commands.');
+    </script>
+</body>
+</html>
+
